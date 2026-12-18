@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@astrojs/ts-content-mapper": "^0.2.1",
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "daisyui": "^5.7.50",
