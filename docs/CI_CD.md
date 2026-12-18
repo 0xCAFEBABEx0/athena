@@ -73,8 +73,9 @@ jobs:
       - run: bun run generate:types   # regenerate Payload types
 ```
 
-- **`bun run lint`** fans out across workspaces: Biome in `apps/cms`, `astro
-  check` in `apps/web` (which also type-checks the web app).
+- **`bun run lint`** fans out across workspaces: Biome in `apps/cms`, and in
+  `apps/web` `astro sync` plus `tsc --noEmit --runExternalCode` with the Astro
+  content mapper (which type-checks the web app, `.astro` files included).
 - **`bun run typecheck`** runs `tsc --noEmit` in `apps/cms`.
 - **`bun run generate:types`** regenerates `packages/shared/src/payload-types.ts`
   (a config error here fails CI).
