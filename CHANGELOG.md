@@ -4,6 +4,34 @@ All notable changes to the site are listed here. The version rules are in
 [`docs/VERSIONING.md`](docs/VERSIONING.md); the release workflow publishes the
 section of each new version as a GitHub Release.
 
+## [1.8.3] - 2026-12-18
+
+### Security
+
+- A CMS Redirects entry only sends visitors to a path on this site. An entry
+  whose custom URL points elsewhere (`https://…`, `//host`) is ignored, so a
+  CMS account can no longer turn an old link on the site into a redirect to
+  another website.
+- Search by meaning and Ask AI count each visitor in the shared Runtime
+  Cache instead of one server instance's memory, and one visitor (an IPv4
+  address or an IPv6 /64) may use at most a tenth of the day's AI budget, so
+  one client can no longer use it up for everyone. Requests to `/api/ai/*`
+  that do not come from a page of this site (no `Origin` and no
+  `Sec-Fetch-Site: same-origin`, as with curl) are refused.
+- The Stack favicon fetch connects only to the addresses it has just checked
+  as public. It used to look the host up again when connecting, so a DNS
+  server that changes its answer (DNS rebinding) could point the request at
+  an internal address.
+
+### Changed
+
+- Dependency updates: Payload 3.96, Next.js 16.5.1, Astro 7.5 with
+  `@astrojs/vercel` 12, Tailwind CSS 4.3.5 with daisyUI 5.8.3,
+  the Anthropic SDK 1.22, Biome 2.6.11, Playwright 1.66 and smaller patches.
+  No schema change (checked against Payload 3.93 on an empty database).
+  Sentry stays on 11.11: newer versions break the CMS on Vercel's Bun
+  runtime.
+
 ## [1.8.2] - 2026-12-18
 
 ### Changed

@@ -296,3 +296,9 @@ ANTHROPIC_API_KEY=         # AI search answers (or ANTHROPIC_BASE_URL + CF_AIG_T
     caching are Node-only; `engines.node` in an app `package.json` silently
     switches its functions back to Node. To roll back, remove `bunVersion`
     and the `--bun` flags and restore `engines.node: "24.x"`.
+    `@sentry/nextjs` stays at 11.12 or older (pinned 11.11.0): from 11.13 its
+    package has a `bun` export that the Bun runtime picks, but Vercel traces
+    the function files with Node conditions, so `index.bun.js` (and the
+    `@sentry/bun` it needs) are missing and every CMS route answers 500
+    (`Cannot find module '@sentry/nextjs-<hash>'`, preview 2026-12-18). A
+    build without `SENTRY_DSN` or a local `next start` does not show it.
