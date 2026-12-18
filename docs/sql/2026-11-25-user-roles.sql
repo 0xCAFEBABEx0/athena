@@ -20,4 +20,13 @@ ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "role" "enum_users_role" DEFAULT 'e
 
 UPDATE "users" SET "role" = 'service' WHERE "email" = 'web-frontend@service.local';
 
+-- Nobody but an editor can open the admin: stop (and roll back) when the
+-- service account was the only user. Create a person's account first.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "users" WHERE "role" = 'editor') THEN
+    RAISE EXCEPTION 'No editor would remain: create a person''s user before running this';
+  END IF;
+END $$;
+
 COMMIT;

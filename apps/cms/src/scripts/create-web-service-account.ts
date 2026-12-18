@@ -20,6 +20,14 @@ const run = async () => {
 
   const apiKey = randomUUID()
 
+  // The first user is always made an editor, so on an empty table this
+  // account would get an editor key. Create a person's editor account first.
+  const { totalDocs } = await payload.count({ collection: 'users' })
+  if (totalDocs === 0) {
+    console.error('No users yet: create an editor in the admin first, then run this again.')
+    process.exit(1)
+  }
+
   const existing = await payload.find({
     collection: 'users',
     where: { email: { equals: EMAIL } },

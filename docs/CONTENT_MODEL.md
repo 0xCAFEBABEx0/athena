@@ -69,8 +69,9 @@ Defined in `apps/cms/src/access/`:
 
 Users have a `role`: `editor` (the default; full rights, including other
 users and the admin panel) or `service`. The `web-frontend` service account
-has the `service` role: its API key reads everything a logged-in user can,
-drafts included, but cannot open the admin, write content or manage users.
+has the `service` role: its API key reads drafts and the other content a
+logged-in user can read, except users and form submissions (editor-only), and
+cannot open the admin, write content or manage users.
 The `/api/translate` and `/api/ai/reindex` routes, running, queueing or
 cancelling jobs, changing document locks and the scheduler's
 `payload-jobs-stats` global are editor-only as well. The first user is

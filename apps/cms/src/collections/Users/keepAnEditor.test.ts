@@ -61,7 +61,12 @@ describe('keepAnEditor', () => {
       }
       try {
         const originalDoc = { ...users.find((u) => u.id === id) }
-        const data = await change({ data: { role: 'service' }, operation: 'update', originalDoc, req })
+        const data = await change({
+          data: { role: 'service' },
+          operation: 'update',
+          originalDoc,
+          req,
+        })
         await new Promise((resolve) => setTimeout(resolve, 5)) // the other request runs meanwhile
         const user = users.find((u) => u.id === id)
         if (user) user.role = data.role // commit
@@ -75,6 +80,31 @@ describe('keepAnEditor', () => {
     const results = await Promise.all([demote(1), demote(2)])
     expect(results.sort()).toEqual(['demoted', 'refused'])
     expect(users.filter((u) => u.role === 'editor')).toHaveLength(1)
+  })
+
+  test('a bulk edit that demotes every editor is refused', async () => {
+    const users: { id: number; role: 'editor' | 'service' }[] = [
+      { id: 1, role: 'editor' },
+      { id: 2, role: 'editor' },
+      { id: 3, role: 'service' },
+    ]
+    // One request, one transaction: the hooks share `context` and run together.
+    const req = reqWith(users)
+    const context = {}
+    const demote = (id: number) =>
+      keepAnEditor({
+        collection: {},
+        context,
+        data: { role: 'service' },
+        operation: 'update',
+        originalDoc: { id, role: 'editor' },
+        req,
+      } as never).then(
+        () => 'demoted',
+        () => 'refused',
+      )
+    const results = await Promise.all([demote(1), demote(2)])
+    expect(results).toContain('refused')
   })
 
   test('an editor can be demoted while another editor remains', async () => {

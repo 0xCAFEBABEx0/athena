@@ -48,6 +48,7 @@ const otherEditors = async (req: PayloadRequest, ids: User['id'][]): Promise<num
  * can be neither demoted nor deleted.
  */
 export const keepAnEditor: CollectionBeforeChangeHook<User> = async ({
+  context,
   data,
   operation,
   originalDoc,
@@ -64,8 +65,16 @@ export const keepAnEditor: CollectionBeforeChangeHook<User> = async ({
   }
 
   if (originalDoc?.role === 'editor' && data.role && data.role !== 'editor') {
+    // A bulk edit runs these hooks together in one transaction (the lock is
+    // the same session's, so it does not separate them): each one counts the
+    // editors outside every user this request is demoting, so the last hook
+    // to count refuses when the selection holds every editor.
+    context.demotingUserIds = [
+      ...((context.demotingUserIds as User['id'][] | undefined) ?? []),
+      originalDoc.id,
+    ]
     await lockEditors(req)
-    if ((await otherEditors(req, [originalDoc.id])) === 0) {
+    if ((await otherEditors(req, context.demotingUserIds as User['id'][])) === 0) {
       throw new ValidationError({ errors: [{ message: LAST_EDITOR, path: 'role' }], req })
     }
   }
