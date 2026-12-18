@@ -45,8 +45,12 @@ builds Tailwind v4 + daisyUI 5 through `@tailwindcss/postcss`
 - `@source '../components'` is what Tailwind scans; classes built from
   strings elsewhere are not generated.
 
-Tailwind stays below 4.3.4 like `apps/web` (see the Dependabot note on
-tailwindcss#20668); the `tailwind` Dependabot group covers both apps.
+Tailwind moves in step with `apps/web`; the `tailwind` Dependabot group
+covers both apps. Tailwind 4.3.4+ with daisyUI 5.7 dropped daisyUI's `.join`
+focus and hover z-index rules (tailwindcss#20668, build warning "Invalid empty
+selector"); daisyUI 5.8 writes those rules differently and builds clean
+(1.8.3). Before taking a Tailwind or daisyUI bump, build both apps and look
+for that warning.
 
 ## Components and the admin APIs they use
 
