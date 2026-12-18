@@ -24,8 +24,8 @@ Both apps deploy to **Vercel** (two projects, one repo) with Neon PostgreSQL and
 
 - **CMS**: Payload CMS 3 + Next.js 16 (App Router); the admin's Ghost-like theme is plain CSS in `custom.scss` plus daisyUI v5 for our own admin components, every class `tw:`-prefixed and scoped to `.whoa-ui` (Tailwind via `@tailwindcss/postcss`, no preflight; rules and the Payload 4.0 steps in [`docs/ADMIN.md`](./docs/ADMIN.md))
 - **Web**: Astro 7 + `@astrojs/vercel` (SSR + ISR), Tailwind CSS v4 (`@tailwindcss/vite`) + daisyUI v5 (themes in `src/styles/global.css`; design rules in [`docs/BASELINE.md`](./docs/BASELINE.md))
-- **Language**: TypeScript (strict mode). `apps/cms` is on TypeScript 7 (native `tsc`); `apps/web` stays on 6 until `astro check` supports 7
-- **Runtime**: Vercel Functions of both apps run on **Bun 1.4** (`"bunVersion": "1.4.x"` in each `vercel.json`, Vercel's Bun runtime, beta), and both production builds run under Bun (`bun --bun next build` / `bun --bun astro build`; the Astro adapter derives `bun1.x` from the build process, which Vercel maps to Bun 1.3, so `apps/web/scripts/pin-bun-runtime.mjs` rewrites it to `bunVersion` after the build). Do not add `engines.node` to the app `package.json` files: it overrides `bunVersion` and puts functions back on Node. Node.js 24 LTS (pinned to 24.22.1 via `.nvmrc`, Vercel project setting 24.x) still runs tooling (`astro check`, Payload CLI, CI) and the CMS dev server (`next dev` under Bun fails to resolve Turbopack's hashed externals)
+- **Language**: TypeScript (strict mode). both apps are on TypeScript 7.1 (native `tsc`, one copy hoisted to the root); `apps/web` type-checks `.astro` files with `tsc --runExternalCode` through `@astrojs/ts-content-mapper`, not `astro check` (which refuses TypeScript 7)
+- **Runtime**: Vercel Functions of both apps run on **Bun 1.4** (`"bunVersion": "1.4.x"` in each `vercel.json`, Vercel's Bun runtime, beta), and both production builds run under Bun (`bun --bun next build` / `bun --bun astro build`; the Astro adapter derives `bun1.x` from the build process, which Vercel maps to Bun 1.3, so `apps/web/scripts/pin-bun-runtime.mjs` rewrites it to `bunVersion` after the build). Do not add `engines.node` to the app `package.json` files: it overrides `bunVersion` and puts functions back on Node. Node.js 24 LTS (pinned to 24.22.1 via `.nvmrc`, Vercel project setting 24.x) still runs tooling (Payload CLI, CI) and the CMS dev server (`next dev` under Bun fails to resolve Turbopack's hashed externals)
 - **Package Manager**: Bun (always use `bun`, never `npm` or `pnpm`)
 - **Database**: PostgreSQL 16 (`@payloadcms/db-postgres`, Neon)
 - **Rich Text**: Lexical (`@payloadcms/richtext-lexical`; the web app renders it via `convertLexicalToHTML` in `apps/web/src/lib/richtext.ts`). Tables come from Payload's `EXPERIMENTAL_TableFeature`, imported through `apps/cms/src/fields/tableFeature.ts` (Payload 4.0 renames it `TableFeature`); the web app renders them itself (daisyUI `table` in a scroll box), not with Payload's converter
@@ -39,7 +39,7 @@ bun run dev:web               # Astro dev server (localhost:4321)
 bun run build                 # Build all workspaces
 bun run build:cms             # CMS production build (next build, Turbopack)
 bun run build:web             # Astro production build
-bun run lint                  # Biome (cms) + astro check (web)
+bun run lint                  # Biome (cms) + tsc with the Astro content mapper (web)
 bun run typecheck             # tsc --noEmit (cms)
 bun run --filter @athena/web test      # Web unit tests (bun test)
 bun run --filter @athena/cms test      # CMS unit tests (bun test)
@@ -268,10 +268,14 @@ ANTHROPIC_API_KEY=         # AI search answers (or ANTHROPIC_BASE_URL + CF_AIG_T
    `lib/cms.ts` always sets `depth`/`limit` explicitly and authenticates draft fetches
 10. Vercel `git.deploymentEnabled` unspecified keys default to `true`. Keep the
     `"**": false` whitelist or Hobby Preview will build every `cursor/*` branch.
-11. The root `package.json` pins `typescript@^6` on purpose: hoisted tooling
-    (`astro check` via `@volar/kit`) resolves TypeScript from the repo root and
-    crashes on TS 7. `apps/cms` gets TS 7 nested in its own `node_modules`.
-    Don't remove the root pin until `astro check` supports TS 7.
+11. `apps/web` type-checks with `astro sync && tsc --noEmit --runExternalCode`
+    (`bun run --filter @athena/web check`): the `contentMappers` entry in its
+    `tsconfig.json` (`@astrojs/ts-content-mapper`, TypeScript 7.1+) maps `.astro`
+    files for `tsc`, and `--runExternalCode` is the opt-in TypeScript requires
+    to run it. Don't bring back `@astrojs/check`: it refuses TypeScript 7 and
+    its Volar copy needs TypeScript 6 at the root. The `paths` entry for
+    `@vercel/speed-insights/astro` routes around that package's stale
+    `@ts-expect-error`; drop it once the package no longer needs it.
 12. **New tables or columns need manual SQL in production and on the preview
     Neon branch** (schema push is off there). Write idempotent SQL and record it
     in `docs/UPGRADE_NOTES.md` (procedure: `docs/DATABASE.md`). The web app

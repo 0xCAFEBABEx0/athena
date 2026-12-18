@@ -42,7 +42,7 @@ bun run build:cms               # CMS production build (next build, Turbopack)
 bun run build:web               # Astro production build
 
 # Quality
-bun run lint                    # Biome (cms) + astro check (web)
+bun run lint                    # Biome (cms) + tsc with the Astro content mapper (web)
 bun run typecheck               # tsc --noEmit (cms)
 bun run generate:types          # regenerate Payload types -> packages/shared
 bun run generate:importmap      # regenerate the admin import map

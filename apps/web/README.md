@@ -9,7 +9,7 @@ rendering + ISR).
 ```bash
 bun run dev:web      # from repo root — dev server at http://localhost:4321
 bun run build:web    # production build
-bun run --filter @athena/web check   # astro check (types)
+bun run --filter @athena/web check   # astro sync + tsc --runExternalCode (types, .astro included)
 ```
 
 ## Environment variables

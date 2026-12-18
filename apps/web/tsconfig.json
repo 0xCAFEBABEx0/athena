@@ -5,7 +5,21 @@
   "compilerOptions": {
     "noUncheckedIndexedAccess": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      // The package's own entry (dist/astro/component.ts) re-exports index.astro
+      // under a @ts-expect-error that only holds when TypeScript cannot read
+      // .astro files. With the content mapper it can, so that directive fails
+      // as unused; point the import at the component itself instead.
+      "@vercel/speed-insights/astro": ["../../node_modules/@vercel/speed-insights/dist/astro/index.astro"]
     }
-  }
+  },
+  // TypeScript 7.1 content mapper: lets `tsc --runExternalCode` type-check
+  // .astro files (frontmatter, template expressions, <script> tags). Replaces
+  // `astro check`, which refuses TypeScript 7.
+  "contentMappers": [
+    {
+      "package": "@astrojs/ts-content-mapper",
+      "extensions": [".astro"]
+    }
+  ]
 }

@@ -68,8 +68,8 @@ jobs:
       - uses: actions/setup-node@v7   # node-version: 24.22.1
       - uses: oven-sh/setup-bun@v2    # bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bun run lint             # Biome (cms) + astro check (web)
-      - run: bun run typecheck        # tsc --noEmit (cms, TypeScript 7)
+      - run: bun run lint             # Biome (cms) + tsc with the Astro content mapper (web)
+      - run: bun run typecheck        # tsc --noEmit (cms, TypeScript 7.1)
       - run: bun run generate:types   # regenerate Payload types
 ```
 
