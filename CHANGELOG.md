@@ -26,11 +26,11 @@ section of each new version as a GitHub Release.
 ### Changed
 
 - Dependency updates: Payload 3.96, Next.js 16.5.1, Astro 7.5 with
-  `@astrojs/vercel` 12, Tailwind CSS 4.3.5 with daisyUI 5.8.3, Sentry 11.28
-  (now with `@sentry/bun`, which `@sentry/nextjs` loads when the CMS runs on
-  Bun),
+  `@astrojs/vercel` 12, Tailwind CSS 4.3.5 with daisyUI 5.8.3,
   the Anthropic SDK 1.22, Biome 2.6.11, Playwright 1.66 and smaller patches.
   No schema change (checked against Payload 3.93 on an empty database).
+  Sentry stays on 11.11: newer versions break the CMS on Vercel's Bun
+  runtime.
 
 ## [1.8.2] - 2026-12-18
 
