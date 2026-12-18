@@ -390,6 +390,10 @@ export interface Category {
 export interface User {
   id: number;
   name?: string | null;
+  /**
+   * Editors manage the site. Service accounts can only read, drafts included.
+   */
+  role: 'editor' | 'service';
   updatedAt: string;
   createdAt: string;
   enableAPIKey?: boolean | null;
@@ -1413,6 +1417,7 @@ export interface CategoriesSelect<T extends boolean = true> {
  */
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
+  role?: T;
   updatedAt?: T;
   createdAt?: T;
   enableAPIKey?: T;

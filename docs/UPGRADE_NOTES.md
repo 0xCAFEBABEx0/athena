@@ -2,6 +2,50 @@
 
 A running log of notable dependency upgrades. Newest first.
 
+## User roles (1.9.0) — 2026-12-18
+
+**CMS**
+
+- `users.role` (select `editor` | `service`, required, default `editor`,
+  saved to the JWT). New access function `isEditor`
+  (`src/access/isEditor.ts`) replaces `authenticated` on every write rule,
+  on all `users` rules (also `admin` and `unlock`), on the globals' `update`,
+  on the redirects, forms, form-submissions and search plugin collections,
+  on jobs `run` / `queue` / `cancel`, and in `/api/translate`,
+  `/api/ai/reindex` and the logged-in path of `/api/ai/search`. Reads stay
+  as they were, so the `service` role still reads drafts.
+- Payload's own `payload-locked-documents` (create/update/delete) and
+  `payload-jobs-stats` (read/update) are added while Payload sanitizes the
+  config, open to any logged-in user; `restrictPayloadInternals` sets them to
+  `isEditor` on the sanitized config (`buildConfig(...).then(...)`).
+- `keepAnEditor` (Users hooks): the first user is always an editor, whatever
+  the first-user form sends, and the last editor can be neither demoted nor
+  deleted, so the admin cannot be locked out. A demotion or a single delete
+  of the last editor answers `400`; while one editor is left, a bulk delete
+  filters editors out of its query (`canDeleteUser`) and still deletes the
+  other selected users. Overlapping requests are serialized by an advisory
+  lock, and a bulk edit counts every user it demotes.
+- `create-web-service-account.ts` sets `role: 'service'` when it creates or
+  rotates the account (and now actually runs under `payload run`). It
+  stops on an empty `users` table, where the account would become the
+  first user and so an editor.
+
+**Database (manual, schema push is off)**
+
+Run [`docs/sql/2026-11-25-user-roles.sql`](./sql/2026-11-25-user-roles.sql)
+(enum `enum_users_role`, column `users.role` defaulting to `editor`, and
+`role = 'service'` for `web-frontend@service.local`; it rolls back if no
+editor would remain) on the preview Neon
+branch, then production, before the CMS deploys: Payload reads the column
+on every login and API-key request. Checked: it runs twice; a push of the
+new config on a database that ran it changes nothing.
+
+**After deploying**
+
+If athena-web's `PAYLOAD_API_KEY` belongs to an account with another email,
+set that account's role to `service` in the admin (as an editor): the SQL
+and the script only know `web-frontend@service.local`. Check TC-P-25.
+
 ## TypeScript 7.1 (both apps), `astro check` retired — 2026-12-18
 
 | Package | From | To |
