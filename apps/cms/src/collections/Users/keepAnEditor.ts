@@ -1,3 +1,4 @@
+import { sql } from '@payloadcms/db-postgres'
 import {
   type Access,
   APIError,
@@ -11,6 +12,25 @@ import { isEditorUser } from '@/access/isEditor'
 import type { User } from '@/payload-types'
 
 const LAST_EDITOR = 'At least one editor must remain, or nobody can open the admin.'
+
+type Executor = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> }
+
+/**
+ * Serializes every check below with the others until the request's
+ * transaction ends: without it, two editors demoted (or deleted) in
+ * overlapping requests could each count the other and leave none. The second
+ * request waits here, and its count then sees the first one's commit. Outside
+ * a transaction (none to hold the lock) it does nothing.
+ */
+const lockEditors = async (req: PayloadRequest): Promise<void> => {
+  const id = await req.transactionID
+  if (id === undefined || id === null) return
+  const sessions = (req.payload.db as unknown as { sessions?: Record<string, { db?: Executor }> })
+    .sessions
+  const db = sessions?.[String(id)]?.db
+  if (!db) return
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('users.keep-an-editor'))`)
+}
 
 const otherEditors = async (req: PayloadRequest, ids: User['id'][]): Promise<number> =>
   (
@@ -34,6 +54,7 @@ export const keepAnEditor: CollectionBeforeChangeHook<User> = async ({
   req,
 }) => {
   if (operation === 'create') {
+    await lockEditors(req)
     const { totalDocs } = await req.payload.count({
       collection: 'users',
       overrideAccess: true,
@@ -43,6 +64,7 @@ export const keepAnEditor: CollectionBeforeChangeHook<User> = async ({
   }
 
   if (originalDoc?.role === 'editor' && data.role && data.role !== 'editor') {
+    await lockEditors(req)
     if ((await otherEditors(req, [originalDoc.id])) === 0) {
       throw new ValidationError({ errors: [{ message: LAST_EDITOR, path: 'role' }], req })
     }
@@ -57,6 +79,7 @@ export const keepAnEditor: CollectionBeforeChangeHook<User> = async ({
  */
 export const canDeleteUser: Access<User> = async ({ req }) => {
   if (!isEditorUser(req.user)) return false
+  await lockEditors(req)
   const { totalDocs } = await req.payload.count({
     collection: 'users',
     overrideAccess: true,
@@ -76,6 +99,7 @@ export const keepAnEditorOnDelete: CollectionBeforeDeleteHook = async ({ context
     id as User['id'],
   ]
   context.deletingUserIds = deleting
+  await lockEditors(req)
   const user = (await req.payload.findByID({
     collection: 'users',
     depth: 0,

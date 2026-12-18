@@ -39,6 +39,44 @@ describe('keepAnEditor', () => {
     ).rejects.toThrow()
   })
 
+  test('overlapping demotions of the last two editors leave one editor', async () => {
+    const users: { id: number; role: 'editor' | 'service' }[] = [
+      { id: 1, role: 'editor' },
+      { id: 2, role: 'editor' },
+    ]
+    // The advisory lock: each transaction waits for the one before it to end.
+    let held: Promise<void> = Promise.resolve()
+    const demote = async (id: number) => {
+      let release = () => {}
+      const execute = mock(async () => {
+        const before = held
+        held = new Promise((resolve) => {
+          release = resolve
+        })
+        await before
+      })
+      const req = Object.assign(reqWith(users), { transactionID: `tx${id}` })
+      ;(req.payload as unknown as { db: unknown }).db = {
+        sessions: { [`tx${id}`]: { db: { execute } } },
+      }
+      try {
+        const originalDoc = { ...users.find((u) => u.id === id) }
+        const data = await change({ data: { role: 'service' }, operation: 'update', originalDoc, req })
+        await new Promise((resolve) => setTimeout(resolve, 5)) // the other request runs meanwhile
+        const user = users.find((u) => u.id === id)
+        if (user) user.role = data.role // commit
+        return 'demoted'
+      } catch {
+        return 'refused'
+      } finally {
+        release()
+      }
+    }
+    const results = await Promise.all([demote(1), demote(2)])
+    expect(results.sort()).toEqual(['demoted', 'refused'])
+    expect(users.filter((u) => u.role === 'editor')).toHaveLength(1)
+  })
+
   test('an editor can be demoted while another editor remains', async () => {
     const req = reqWith([
       { id: 1, role: 'editor' },
