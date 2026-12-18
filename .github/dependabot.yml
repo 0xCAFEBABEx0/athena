@@ -47,7 +47,7 @@ updates:
         patterns:
           - astro
           - '@astrojs/*'
-          - '@astrojs/check'
+          - '@astrojs/ts-content-mapper'
           - '@astrojs/vercel'
       next-react:
         patterns:
@@ -107,8 +107,8 @@ updates:
       - dependency-name: graphql
         update-types:
           - version-update:semver-major
-      # apps/cms is on TS 7 already; apps/web stays on 6 because astro check
-      # doesn't support TS 7 yet (experimental: @astrojs/ts-content-mapper, 7.1+).
+      # Both apps are on TS 7.1. A new major needs a manual check: next build's
+      # tsc CLI and apps/web's @astrojs/ts-content-mapper (tsc --runExternalCode).
       - dependency-name: typescript
         update-types:
           - version-update:semver-major

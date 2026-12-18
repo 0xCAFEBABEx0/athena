@@ -2,6 +2,35 @@
 
 A running log of notable dependency upgrades. Newest first.
 
+## TypeScript 7.1 (both apps), `astro check` retired — 2026-12-18
+
+| Package | From | To |
+|---|---|---|
+| `typescript` (root, cms, web) | 6.0.3 (root, web) / 7.0.2 (cms) | 7.1.2 everywhere, one hoisted copy |
+| `@astrojs/check` (web) | 0.9.12 | removed (with `@astrojs/language-server` and Volar) |
+| `@astrojs/ts-content-mapper` (web) | — | 0.2.1 (new) |
+
+- **cms**: no code change. `tsc --noEmit`, Biome, the unit tests, `next build`
+  ("Running TypeScript" uses the project `tsc` CLI) and `generate:types` pass
+  on 7.1.2.
+- **web**: `astro check` refuses TypeScript 7 and Astro now says it will be
+  deprecated. `check` / `lint` run `astro sync && tsc --noEmit --runExternalCode`;
+  the `contentMappers` entry in `apps/web/tsconfig.json` lets `tsc` read
+  `.astro` files (frontmatter, template expressions, props, `<script>` tags).
+  On a fixture with five type errors it reported the same five as
+  `astro check` (it does not print `astro check`'s unused-variable hints), in
+  about 1 s instead of about 10 s.
+- `@vercel/speed-insights/astro` points its types at `dist/astro/component.ts`,
+  which re-exports `index.astro` under a `@ts-expect-error`. Once `tsc` can
+  read `.astro` files that directive is unused and fails the check, so a
+  `paths` entry sends the import straight to `index.astro`. Still needed in
+  2.1.1.
+- The root `typescript@^6` pin (for Volar) is gone. Rollback: restore
+  `@astrojs/check`, `typescript@^6` in the root and web, and the old scripts.
+- Editors: the TypeScript 7 VS Code extension (`TypeScriptTeam.native-preview`)
+  runs content mappers once the workspace is trusted and the mapper is allowed
+  (`js/ts.contentMappers.enabled`).
+
 ## AI search on `/search` — 2026-11-13 (pages added 2026-11-15)
 
 **CMS**

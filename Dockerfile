@@ -6,7 +6,7 @@
 # - Bun (pinned to `packageManager` in the root package.json): package manager,
 #   web dev server (`bun --bun astro dev`) and production builds.
 # - Node.js 24: the CMS dev server (`next dev` under Bun fails to resolve
-#   Turbopack's hashed externals) and tooling (`astro check`, Payload CLI).
+#   Turbopack's hashed externals) and tooling (Payload CLI, `tsc`).
 #
 # Using Docker Hardened Images (DHI) for enhanced security.
 
@@ -51,8 +51,8 @@ RUN mkdir -p /workspace && chown 1000:1000 /workspace
 USER vscode
 WORKDIR /workspace
 
-# Workspace manifests + every node_modules (root and nested, e.g. apps/cms's
-# TypeScript 7), then the source on top.
+# Workspace manifests + every node_modules (root and nested), then the source
+# on top.
 COPY --from=deps --chown=1000:1000 /app ./
 COPY --chown=1000:1000 . .
 

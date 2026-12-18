@@ -4,6 +4,15 @@ All notable changes to the site are listed here. The version rules are in
 [`docs/VERSIONING.md`](docs/VERSIONING.md); the release workflow publishes the
 section of each new version as a GitHub Release.
 
+## [1.8.2] - 2026-12-18
+
+### Changed
+
+- TypeScript 7.1 for the whole repository (the web app was still on 6). The
+  web app's type check now runs TypeScript itself with Astro's content
+  mapper instead of `astro check`, and takes about a second instead of ten.
+  Nothing changes on the site.
+
 ## [1.8.1] - 2026-11-24
 
 ### Added
