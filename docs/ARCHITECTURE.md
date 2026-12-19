@@ -352,3 +352,122 @@ What remains of it in the CMS:
 - Dark mode is driven by `data-theme` on `<html>`, stored in localStorage under
   `payload-theme` in both apps.
 - Bun is the only package manager.
+
+
+## 8. Implementation Notes
+
+These notes were the long-form sections of `AGENTS.md` until 2026-12-19. They
+are kept here, unchanged, because they explain why the rules in `AGENTS.md`
+exist. When they disagree with the code, the code wins.
+
+### Tech Stack
+
+- **CMS**: Payload CMS 3 + Next.js 16 (App Router); the admin's Ghost-like theme is plain CSS in `custom.scss` plus daisyUI v5 for our own admin components, every class `tw:`-prefixed and scoped to `.whoa-ui` (Tailwind via `@tailwindcss/postcss`, no preflight; rules and the Payload 4.0 steps in [`docs/ADMIN.md`](./ADMIN.md))
+- **Web**: Astro 7 + `@astrojs/vercel` (SSR + ISR), Tailwind CSS v4 (`@tailwindcss/vite`) + daisyUI v5 (themes in `src/styles/global.css`; design rules in [`docs/BASELINE.md`](./BASELINE.md))
+- **Language**: TypeScript (strict mode). Both apps are on TypeScript 7.1 (native `tsc`, one copy hoisted to the root); `apps/web` type-checks `.astro` files with `tsc --runExternalCode` through `@astrojs/ts-content-mapper`, not `astro check` (which refuses TypeScript 7)
+- **Runtime**: Vercel Functions of both apps run on **Bun 1.4** (`"bunVersion": "1.4.x"` in each `vercel.json`, Vercel's Bun runtime, beta), and both production builds run under Bun (`bun --bun next build` / `bun --bun astro build`; the Astro adapter derives `bun1.x` from the build process, which Vercel maps to Bun 1.3, so `apps/web/scripts/pin-bun-runtime.mjs` rewrites it to `bunVersion` after the build). Do not add `engines.node` to the app `package.json` files: it overrides `bunVersion` and puts functions back on Node. Node.js 24 LTS (pinned to 24.22.1 via `.nvmrc`, Vercel project setting 24.x) still runs tooling (Payload CLI, CI) and the CMS dev server (`next dev` under Bun fails to resolve Turbopack's hashed externals)
+- **Package Manager**: Bun (always use `bun`, never `npm` or `pnpm`)
+- **Database**: PostgreSQL 16 (`@payloadcms/db-postgres`, Neon)
+- **Rich Text**: Lexical (`@payloadcms/richtext-lexical`; the web app renders it via `convertLexicalToHTML` in `apps/web/src/lib/richtext.ts`). Tables come from Payload's `EXPERIMENTAL_TableFeature`, imported through `apps/cms/src/fields/tableFeature.ts` (Payload 4.0 renames it `TableFeature`); the web app renders them itself (daisyUI `table` in a scroll box), not with Payload's converter
+- **Monitoring**: Sentry (CMS), Vercel Web Analytics + Speed Insights (web)
+
+### CMS ⇄ Web Contract
+
+The CMS knows the web app via `WEB_URL`; the web app reaches the CMS via `CMS_URL`.
+
+- **Cache invalidation**: on publish/unpublish, `apps/cms/src/utilities/invalidateWeb.ts` POSTs `{ paths, tags }` to `${WEB_URL}/api/invalidate` with `Authorization: Bearer ${REVALIDATE_SECRET}`. The Astro endpoint marks the Vercel cache tag `content` stale (every cached page, feed, sitemap and `/search-index.json` carries it, added in `middleware.ts`) and re-renders the affected paths right away. ISR expiration is 7 days, only a safety net. A new deployment starts with an empty cache, so `.github/workflows/warm-cache.yml` (on Vercel's `deployment_status`) runs `scripts/warm-cache.sh` to request every sitemap URL once on the preview or production domain (repository variables `PREVIEW_WEB_URL` / `PRODUCTION_WEB_URL`; update the defaults there when the domain moves). The preview domain is behind Vercel Authentication, so warming it needs the athena-web Protection Bypass for Automation secret as the repository secret `VERCEL_AUTOMATION_BYPASS_SECRET`; without it the run ends early with a warning. On a miss, `middleware.ts` starts the layout's CMS requests together (memos keyed by `Astro.locals`), so pass `Astro.locals`, not `Astro.request`, to `getSite`/`getWork`/nav helpers. Published CMS responses are also kept in the Vercel Runtime Cache (`apps/web/src/lib/cms-cache.ts`, tag `cms-data`, 1-day TTL, Vercel only): `/api/invalidate` expires it before anything re-renders, and the re-renders it requests (`x-prerender-revalidate`) use only entries read after that expiry and after the invalidation time `/api/invalidate` sends in `x-athena-invalidated-at` (trusted only with the token), so the first page of each language reads that language's layout data from the CMS and the rest reuse it; a request with the token but without that time (Vercel's own ISR revalidation) never reads the Runtime Cache; `/api/invalidate` re-renders one page at a time per language, the languages side by side (`apps/web/src/lib/rerender.ts`), because rendering every path at once started a cold CMS instance per request and used up Hobby's Fluid Active CPU (2026-11-22). Page routes 404 an unknown slug from the cached `getPublishedSlugs()` list (not in draft mode), so a crawler's made-up URLs never reach the CMS or wake Neon. Hovered links are prerendered (speculation rules in `Layout.astro`): scripts that must only run when a page is shown wait for `prerenderingchange`. The ISR bypass token is derived from `REVALIDATE_SECRET` (`apps/web/src/lib/isr-bypass.mjs`); draft preview sets it as the `__prerender_bypass` cookie.
+- **Draft preview**: the admin Preview button targets `${WEB_URL}/api/preview?slug&collection&path&previewSecret` (`generatePreviewPath.ts`). The endpoint validates `PREVIEW_SECRET`, sets the HttpOnly `athena-draft` and `__prerender_bypass` cookies, and redirects (only to a path on the site, `isLocalPath`); `isDraft` needs both cookies, the second equal to the ISR bypass token, so `athena-draft` alone shows no drafts; draft-aware pages then fetch with `draft=true` using the `web-frontend` service account's API key (`PAYLOAD_API_KEY`). That account has the read-only `service` role (no admin, no writes, no user management). Create/rotate it with `apps/cms/src/scripts/create-web-service-account.ts`, which also sets the role.
+- **AI search** ([`docs/AI_SEARCH.md`](./AI_SEARCH.md)): the CMS keeps excerpts of notes, pages, builds, /about and /stacks with embeddings in `ai.chunks` (own schema `ai`, outside Payload; one table keyed by `kind` + `doc_id`, the web builds links from `kind` + `slug` and `ROUTES`; manual SQL `docs/sql/2026-11-15-ai.sql`), updated by the Posts, Pages, Projects, About and Stack hooks after the commit from what an anonymous visitor can read; an index change then POSTs the tag `ai_index` to `/api/invalidate`, which only expires `cms-data` (the publish's own invalidation ran before the embedding call). Saves do not index while the index is empty; the first search builds it in one transaction. The browser calls the web app's `/api/ai/search` and `/api/ai/ask` (same origin only, on Enter); the web server asks `${CMS_URL}/api/ai/search` with `Authorization: Bearer ${REVALIDATE_SECRET}`, keeps results and finished answers in the Runtime Cache (`cms-data`, expired by every publish), and writes answers with Claude from the excerpts (`search_result` blocks, citations). Finished answers are also kept in `ai.answers` (`POST ${CMS_URL}/api/ai/answers`, same SQL file) and reused while their excerpts are unchanged; a reuse must look exactly like a new answer (paced, no cached flag). The model and the suggested questions are Site global fields (`aiModel`, `aiPresets`); the questions show in Ask AI and, while the box is empty, in the composer and the "/" popup menus. `/search` has two tabs, Search (keyword filter while typing, by meaning on Enter: `?mode=meaning`) and Ask AI; Enter in the composer and the "/" popup opens Search by meaning, and their "Ask Hoo" row opens Ask AI (never selected by itself). By meaning shows wherever athena-web has `REVALIDATE_SECRET`; Ask AI also needs `ANTHROPIC_API_KEY` there; `AI_SEARCH=off` hides both.
+- **Forms**: the web `FormBlock` posts JSON to its own `/api/form-submissions`, which forwards it server-side to `${CMS_URL}/api/form-submissions` with the protection bypass (`apps/web/src/lib/form-submission.ts`); browsers never call the CMS.
+
+`PREVIEW_SECRET` and `REVALIDATE_SECRET` must be identical in both deployments — drift shows up as silent 401s (`invalidateWeb` logs errors but never throws; a missing secret logs `Web invalidation skipped`, a redirect to the Vercel login `Web invalidation failed: 302`).
+
+### Build Configuration (`apps/cms/config/next.config.mjs`)
+
+Three things there are load-bearing and easy to break:
+
+1. **`withPayload(...)`** wraps the config so Payload's server-only packages are
+   externalized correctly. Do not remove it.
+2. **Browser alias for `payload/internal`** — the Vercel Blob client upload
+   handler pulls `getFileKey` from a barrel that also re-exports server-only code
+   (`resolveSignedURLKey` -> `payload/internal` -> undici, which references
+   `node:*` builtins). That code never runs in the browser. Production builds use
+   Turbopack, where `turbopack.resolveAlias` maps it (browser condition only) to
+   `config/empty-module.mjs`; Turbopack currently tree-shakes the chain anyway,
+   so the alias is a safety net. The `webpack()` callback keeps the original
+   `'payload/internal': false` alias for a `next build --webpack` fallback, which
+   otherwise fails with `UnhandledSchemeError: Reading from "node:console"`.
+3. **Turbopack builds** (`next build`, no `--webpack`) — about half the build
+   time of webpack. Turbopack ignores the `webpack()` callback, so any new
+   client alias must go in `turbopack.resolveAlias` too.
+
+Sentry (`withSentryConfig`) wraps the result only when `SENTRY_DSN` +
+`SENTRY_ORG`/`SENTRY_PROJECT` are set. With Turbopack, source maps are uploaded
+by Sentry's after-production-compile hook (needs `SENTRY_AUTH_TOKEN`), and only
+when `VERCEL_ENV=production` (it adds ~10 s to every build); the
+options under `webpack` (`treeshake`, `automaticVercelMonitors`) are no-ops.
+
+### Git Workflow
+
+Three-branch linear promotion: `development` -> `preview` -> `main`
+
+| Branch | Purpose | Deploys To |
+|---|---|---|
+| `development` | Active development | None |
+| `preview` | Staging review | Vercel Preview |
+| `main` | Production | Vercel Production |
+
+`main` is branch-protected — direct pushes are rejected. Production ships via a
+PR from `preview` to `main`; `bun run deploy:production` opens it with `gh` and
+enables auto-merge. `preview` still accepts direct pushes (`bun run deploy:preview`).
+
+CI (GitHub Actions) runs lint + type check on push to `main`/`preview` and PRs to `main`.
+
+**Versioning** ([`docs/VERSIONING.md`](./VERSIONING.md)): one SemVer for
+the whole site in the root `package.json` `version`. Bump it and add a
+`CHANGELOG.md` section on `development` before promoting a code change
+(content edits never bump it). On push to `main`,
+`.github/workflows/release.yml` tags `vX.Y.Z` and publishes a GitHub Release
+from that section when the tag does not exist yet. The web app shows the
+version beside the site name and in its `/status` panel, with a
+`-preview.<sha>` / `-dev.<sha>` suffix outside Production
+(`apps/web/src/lib/build-info.mjs`).
+CodeRabbit (`.coderabbit.yaml`) reviews PRs to `main`, `development`, and
+`preview` in English; when a rule in this file changes, update the matching
+`path_instructions` entry there too.
+
+Vercel deploy triggers are declared in each app's `vercel.json` (read from the
+project's Root Directory) to avoid duplicate builds:
+
+- `git.deploymentEnabled` is a **whitelist**: `"**": false` plus `main`/`preview`
+  `true`. Unspecified branches default to enabled, so listing only `development:
+  false` still deploys every `cursor/*` PR branch and burns Hobby (1 concurrent
+  build, 100 deploys/day). GitHub Actions still runs on PRs to `main`.
+- `ignoreCommand` runs `scripts/vercel-ignore-build.sh` (shared by both apps).
+  It skips Preview builds on the `preview` branch when HEAD is a
+  `preview -> main` release merge commit (`Merge pull request #N from .../preview`):
+  that exact tree was just built for Production, so rebuilding it after the
+  post-release branch sync is redundant. Caveat: if `main` ever gets hotfix
+  commits of its own, the staging URL lags until the next real `preview` push.
+  It also skips an app when nothing it depends on (its own folder,
+  `packages/`, `scripts/`, root `package.json`, `bun.lock`, `.nvmrc`) changed
+  since `$VERCEL_GIT_PREVIOUS_SHA`, so a web-only change does not queue a CMS
+  build on Hobby's single build slot. If the comparison fails, it builds. A
+  Redeploy of the same commit (e.g. after changing env vars) always builds,
+  except a `preview` release-merge commit, which the rule above skips;
+  before this, it was silently canceled.
+- `apps/web` uses Astro's passthrough image service (no `astro:assets`), which
+  keeps sharp out of the server functions (26 MB -> 7 MB each). Switch it back
+  before using `<Image>`.
+
+**Infrastructure as code** (`infra/terraform/`, see its `README.md`): both
+Vercel projects, their domains, the env vars the apps own and the Cloudflare
+AI Gateway in front of Claude are Terraform (`vercel/vercel`,
+`cloudflare/cloudflare`). Change those there, not in the dashboard, or the
+next `terraform apply` reverts it. Settings in `apps/*/vercel.json` stay in
+`vercel.json` and are never repeated in Terraform; integration-written env vars
+(Neon, Blob, Sentry, Checkly) are not managed. No credential ever goes to git:
+the Vercel token comes from `VERCEL_API_TOKEN` (Cloudflare: `CLOUDFLARE_API_TOKEN`), secret values from the
+git-ignored `secrets.auto.tfvars` and are write-only (`value_wo`), and the state
+is git-ignored. `infra/` is outside `vercel-ignore-build.sh`'s paths, so a
+Terraform-only push builds nothing.
