@@ -28,7 +28,8 @@ with Neon Postgres in Singapore and Vercel Blob for media.
 ## Commands (repo root)
 
 ```bash
-bun run dev:cms / dev:web                  # localhost:3000 (/admin) / localhost:4321
+bun run dev:cms                            # localhost:3000 (/admin)
+bun run dev:web                            # localhost:4321
 bun run lint                               # Biome (cms) + tsc with the Astro content mapper (web)
 bun run typecheck                          # tsc --noEmit (cms)
 bun run --filter @athena/web check         # astro sync && tsc --noEmit --runExternalCode
@@ -63,7 +64,8 @@ The root `bun run test` is a no-op; use the filtered commands above.
 
 - Don't add `engines.node` to an app `package.json`: it overrides
   `bunVersion` in `vercel.json` and silently puts that app's functions back on
-  Node. Rollback steps are in `docs/ARCHITECTURE.md` section 8.
+  Node. To roll back to Node deliberately, remove `bunVersion` and the `--bun`
+  flags and restore `engines.node: "24.x"`.
 - Keep `@sentry/nextjs` at 11.12 or older (pinned 11.11.0). From 11.13 its
   `bun` export is picked by the Bun runtime but missing from the traced
   function files, so every CMS route answers 500 on Vercel (preview,
@@ -118,8 +120,9 @@ The root `bun run test` is a no-op; use the filtered commands above.
 ### Code and Payload conventions
 
 - Import anything outside the file's own folder through `@/` (both apps);
-  `./` is for the same folder. The files Payload generates under
-  `apps/cms/src/app/(payload)/` stay as generated.
+  `./` is for the same folder. Exceptions: the files Payload generates under
+  `apps/cms/src/app/(payload)/` (kept as generated) and imports of files
+  outside `src/`, such as `../sentry.server.config`.
 - Use `authenticatedOrPublished` for public read and `isEditor` for writes
   (and on every `users` rule); globals set `update: isEditor`. The `service`
   role behind the web app's API key may only read, drafts included.
